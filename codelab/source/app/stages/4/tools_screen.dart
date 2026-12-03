@@ -73,7 +73,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
   Future<void> _openChat() async {
     try {
       final model = await GemmaService.loadModel();
-      final chat = await model.createChat(
+      final chat = await model.openChat(
         modelType: ModelType.gemma4,
         tools: _tools,
         supportsFunctionCalls: true,

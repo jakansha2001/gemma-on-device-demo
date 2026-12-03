@@ -34,7 +34,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _openChat() async {
     try {
       final model = await GemmaService.loadModel();
-      final chat = await model.createChat(
+      final chat = await model.openChat(
         // Without this the chat assumes an older Gemma prompt format.
         modelType: ModelType.gemma4,
         supportImage: true,

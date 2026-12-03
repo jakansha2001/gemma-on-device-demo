@@ -60,17 +60,6 @@ class GemmaService {
     return _model!;
   }
 
-  /// Whether a chat with these media flags has to own the primary session.
-  ///
-  /// Audio was the second thing to hit this: the voice loop ran on a
-  /// concurrent session happily for months, and the moment it handed Gemma a
-  /// recording instead of a transcript it got the same `UnsupportedError`
-  /// images get. The engine's message names both.
-  static bool needsPrimarySession({
-    required bool supportImage,
-    required bool supportAudio,
-  }) => supportImage || supportAudio;
-
   /// A conversation on the shared model.
   ///
   /// [tools], [enableThinking] and the media flags are per-chat, so the
@@ -80,17 +69,21 @@ class GemmaService {
   /// [supportAudio] lets a chat take a recording directly — Gemma 4 hears
   /// audio, so the voice loop can skip speech-to-text altogether.
   ///
-  /// **Why this branches on the media flags.** `openChat()` gives a fully
-  /// independent, concurrent session — but on the `.litertlm` FFI engine those
-  /// sessions replay their history as text when the engine switches between
-  /// them, so they cannot carry images *or audio* and reject both with an
-  /// `UnsupportedError`. Anything multimodal therefore has to go through
-  /// `createChat()`, which owns the model's single primary session.
+  /// Every chat opens the same way now, media or not.
   ///
-  /// That is fine here because the app is a navigation stack: only one screen
-  /// holds a chat at a time, and each closes its own on dispose. If you ever
-  /// want a tabbed UI with a live vision chat *and* a live text chat, this is
-  /// the constraint you would hit.
+  /// It did not used to. On `flutter_edge_ai_litertlm` 1.19 a concurrent
+  /// `openChat()` session replayed its history as text when the engine
+  /// switched between sessions, so it could carry neither images nor audio
+  /// and rejected both with "Image/audio input is not supported on
+  /// concurrent (openSession) .litertlm sessions". Anything multimodal had
+  /// to go through `createChat()`, which owned the model's single primary
+  /// session.
+  ///
+  /// litertlm 1.20.0 moved sessions onto core's `openEngineSession`, and
+  /// `openChat` took the model's own type and media with it. That error
+  /// string is no longer anywhere in the engine and `createChat` is
+  /// deprecated until 3.0.0, so the branch is gone: one path now serves the
+  /// vision screen, the tools screen and the voice loop alike.
   Future<InferenceChat> openChat({
     bool supportImage = false,
     bool supportAudio = false,
@@ -103,12 +96,7 @@ class GemmaService {
     int? maxOutputTokens,
   }) async {
     final model = await loadModel();
-    final multimodal = needsPrimarySession(
-      supportImage: supportImage,
-      supportAudio: supportAudio,
-    );
-    final open = multimodal ? model.createChat : model.openChat;
-    return open(
+    return model.openChat(
       // Per-chat overrides: the voice loop runs tighter than the screens.
       temperature: temperature ?? Models.llmTemperature,
       topK: topK ?? Models.llmTopK,

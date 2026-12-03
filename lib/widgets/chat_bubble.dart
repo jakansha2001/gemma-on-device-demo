@@ -15,12 +15,7 @@ enum ChatRole { user, model, tool, error }
 /// renderer throws on those, which would take down the whole bubble. Falling
 /// back to the raw expression keeps the rest of the answer readable: ugly
 /// beats blank.
-Widget _latexOrPlainText(
-  BuildContext context,
-  String tex,
-  TextStyle style,
-  bool inline,
-) {
+Widget _mathOrPlainText(String tex, TextStyle style, {required bool inline}) {
   try {
     return Math.tex(
       tex,
@@ -32,6 +27,18 @@ Widget _latexOrPlainText(
     return Text(tex, style: style);
   }
 }
+
+/// gpt_markdown 1.4 splits the single `latexBuilder` in two. One builder had
+/// to serve both kinds, so an inline formula was wrapped in a `WidgetSpan` by
+/// the package and there was nowhere to pass the source as written. Inline
+/// now returns an `InlineSpan` — `asWidgetSpan` does the wrapping explicitly
+/// — and block returns a plain widget. Same renderer behind both.
+InlineSpan _inlineLatex(InlineLatexBuildDetails details) => details.asWidgetSpan(
+  _mathOrPlainText(details.tex, details.style, inline: true),
+);
+
+Widget _blockLatex(BlockLatexBuildDetails details) =>
+    _mathOrPlainText(details.tex, details.style, inline: false);
 
 /// One rendered row in a transcript.
 @immutable
@@ -220,7 +227,8 @@ class _ModelBubble extends StatelessWidget {
                         // to OFF — which is why formulas rendered as raw
                         // markup. On, it maps them to the LaTeX renderer.
                         useDollarSignsForLatex: true,
-                        latexBuilder: _latexOrPlainText,
+                        inlineLatexBuilder: _inlineLatex,
+                        blockLatexBuilder: _blockLatex,
                         style: const TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 15,
@@ -304,7 +312,8 @@ class _ThinkingBlockState extends State<_ThinkingBlock> {
               child: GptMarkdown(
                 widget.content.trim(),
                 useDollarSignsForLatex: true,
-                latexBuilder: _latexOrPlainText,
+                inlineLatexBuilder: _inlineLatex,
+                blockLatexBuilder: _blockLatex,
                 style: AppText.bodySmall.copyWith(height: 1.55),
               ),
             ),
